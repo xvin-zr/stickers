@@ -1,10 +1,16 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod markdown;
 
+#[cfg(target_os = "macos")]
 use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
 use objc2_app_kit::{NSApplication, NSWindowCollectionBehavior as Behavior};
+#[cfg(target_os = "macos")]
+use rune::MacWindowOptions;
 use rune::{
-    App, AppSpec, Cx, El, LineCap, MacWindowOptions, ScrollSpec, Shape, TextEdit, TextStyle,
-    Titlebar, WindowHandle, WindowOptions, canvas, col, el, oklch, row, text, text_input,
+    App, AppSpec, Cx, El, LineCap, ScrollSpec, Shape, TextEdit, TextStyle, Titlebar, WindowHandle,
+    WindowOptions, canvas, col, el, oklch, row, text, text_input,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -26,6 +32,9 @@ struct Note {
 }
 
 fn directory() -> PathBuf {
+    #[cfg(windows)]
+    return PathBuf::from(std::env::var_os("APPDATA").expect("找不到 APPDATA")).join("Stickers");
+    #[cfg(not(windows))]
     std::env::home_dir()
         .unwrap()
         .join("Library/Application Support/Stickers")
@@ -78,6 +87,7 @@ impl Note {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn spaces(pinned: bool) -> Behavior {
     if pinned {
         Behavior::CanJoinAllSpaces | Behavior::FullScreenAuxiliary
@@ -113,6 +123,7 @@ fn view(s: &Note, cx: &mut Cx<Note>) -> El {
         .on_press_tx(|s: &mut Note, tx| {
             s.window.pinned = !s.window.pinned;
             if let Some(handle) = &s.handle {
+                #[cfg(target_os = "macos")]
                 if let Some(number) = handle.window_number() {
                     let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
                     if let Some(window) = app.windowWithWindowNumber(number as isize) {
@@ -195,11 +206,6 @@ fn main() {
             always_on_top: window.pinned,
             ..Default::default()
         })
-        .macos_window(
-            MacWindowOptions::default()
-                .accepts_first_mouse(true)
-                .collection_behavior(spaces(window.pinned).bits()),
-        )
         .titlebar(Titlebar::new(44.))
         .on_focus(|s, active, _| s.active = active)
         .on_placement(|s, p, _| {
@@ -212,6 +218,14 @@ fn main() {
             s.save_window();
             failed != s.window_error
         });
+    #[cfg(target_os = "macos")]
+    {
+        app = app.macos_window(
+            MacWindowOptions::default()
+                .accepts_first_mouse(true)
+                .collection_behavior(spaces(window.pinned).bits()),
+        );
+    }
     if let Some(position) = window.position {
         app = app.logical_position(position);
     }
