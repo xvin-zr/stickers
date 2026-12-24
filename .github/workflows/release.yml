@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            asset: Stickers-macOS-arm64
+          - runner: macos-15-intel
+            asset: Stickers-macOS-x64
+          - runner: windows-2025
+            asset: Stickers-Windows-x64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ZIP: ${{ matrix.asset }}.zip
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - name: Check version against tag
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          test "$GITHUB_REF_NAME" = "v$version"
+      - uses: oven-sh/setup-bun@v2
+        if: runner.os == 'macOS'
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        run: |
+          bun scripts/bundle.ts
+          ditto -c -k --keepParent Stickers.app "$ZIP"
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive target/release/stickers.exe -DestinationPath $env:ZIP
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" Stickers-*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
