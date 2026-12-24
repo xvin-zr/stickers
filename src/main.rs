@@ -34,7 +34,13 @@ struct Note {
 fn directory() -> PathBuf {
     #[cfg(windows)]
     return PathBuf::from(std::env::var_os("APPDATA").expect("找不到 APPDATA")).join("Stickers");
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| std::env::home_dir().unwrap().join(".local/share"))
+        .join("stickers");
+    #[cfg(target_os = "macos")]
     std::env::home_dir()
         .unwrap()
         .join("Library/Application Support/Stickers")
