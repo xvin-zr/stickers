@@ -16,14 +16,16 @@ jobs:
       matrix:
         include:
           - runner: macos-15
-            asset: Stickers-macOS-arm64
+            asset: Stickers-macOS-arm64.zip
           - runner: macos-15-intel
-            asset: Stickers-macOS-x64
+            asset: Stickers-macOS-x64.zip
           - runner: windows-2025
-            asset: Stickers-Windows-x64
+            asset: Stickers-Windows-x64.zip
+          - runner: ubuntu-22.04
+            asset: Stickers-Linux-amd64.deb
     runs-on: ${{ matrix.runner }}
     env:
-      ZIP: ${{ matrix.asset }}.zip
+      ASSET: ${{ matrix.asset }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,22 +38,37 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           test "$GITHUB_REF_NAME" = "v$version"
       - uses: oven-sh/setup-bun@v2
-        if: runner.os == 'macOS'
+        if: runner.os != 'Windows'
       - name: Package macOS
         if: runner.os == 'macOS'
         run: |
           bun scripts/bundle.ts
-          ditto -c -k --keepParent Stickers.app "$ZIP"
+          ditto -c -k --keepParent Stickers.app "$ASSET"
       - name: Package Windows
         if: runner.os == 'Windows'
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Compress-Archive target/release/stickers.exe -DestinationPath $env:ZIP
+          Compress-Archive target/release/stickers.exe -DestinationPath $env:ASSET
+      - name: Build and test Debian package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool mesa-vulkan-drivers
+          bun scripts/deb.ts "$ASSET"
+          sudo apt-get install -y "./$ASSET"
+          desktop-file-validate /usr/share/applications/stickers.desktop
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          xvfb-run -a bash -ec '
+            stickers &
+            pid=$!
+            trap "kill $pid" EXIT
+            timeout 30 xdotool search --sync --onlyvisible --pid "$pid"
+          '
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
-          path: ${{ env.ZIP }}
+          path: ${{ env.ASSET }}
           if-no-files-found: error
           compression-level: 0
 
@@ -65,6 +82,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" Stickers-*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" Stickers-*.zip Stickers-*.deb --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

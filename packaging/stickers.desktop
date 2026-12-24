@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Stickers
+Exec=stickers
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
