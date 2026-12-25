@@ -282,6 +282,15 @@ fn main() {
             s.save_window();
             failed != s.window_error
         });
+    #[cfg(target_os = "linux")]
+    {
+        app = app.on_reopen(|s, visible, _| {
+            if visible && let Some(handle) = &s.handle {
+                handle.focus();
+            }
+            false
+        });
+    }
     #[cfg(target_os = "macos")]
     {
         app = app.macos_window(

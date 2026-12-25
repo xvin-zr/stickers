@@ -10,28 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    runs-on: ubuntu-24.04
-    container: debian:13
-    steps:
-      - run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends ca-certificates git curl unzip openbox xfwm4 metacity xvfb xauth xdotool x11-utils imagemagick fonts-noto-cjk fonts-dejavu-core dbus-x11
-      - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
-      - run: |
-          curl -fsSL https://github.com/xvin-zr/stickers/releases/download/v0.1.2/Stickers-Linux-amd64.deb -o old.deb
-          apt-get install -y --no-install-recommends ./old.deb
-          for wm in openbox xfwm4 metacity; do
-            WM=$wm timeout 45 xvfb-run -a dbus-run-session -- bash -c '$WM & bun scripts/linux.ts' || echo "$wm baseline failed"
-          done
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: screenshots
-          path: '*.png'
   build:
-    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -75,17 +54,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool mesa-vulkan-drivers
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool x11-utils openbox mesa-vulkan-drivers
           bun scripts/deb.ts "$ASSET"
           sudo apt-get install -y "./$ASSET"
           desktop-file-validate /usr/share/applications/stickers.desktop
-          export XDG_DATA_HOME="$RUNNER_TEMP/data"
-          xvfb-run -a bash -ec '
-            stickers &
-            pid=$!
-            trap "kill $pid" EXIT
-            timeout 30 xdotool search --sync --onlyvisible --pid "$pid"
-          '
+          timeout 60 xvfb-run -a bash -ec 'openbox & bun scripts/linux.ts'
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
