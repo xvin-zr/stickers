@@ -141,21 +141,27 @@ fn view(s: &Note, cx: &mut Cx<Note>) -> El {
             s.save_window();
             tx.focus("note", false);
         });
-    let mut bar = row()
+    let controls = cx.chrome_insets();
+    let bar = row()
         .h(44.)
         .w_full()
-        .center()
+        .items_center()
+        .justify_end()
         .padding(8.)
+        .pl(controls.leading + 8.)
+        .pr(controls.trailing + 8.)
         .window_drag()
-        .child(el().grow(1.));
+        .child(button);
+    let mut page = col().w_full().h_full().fill(paper).child(bar);
     if s.unsaved || s.window_error {
-        bar = bar.child(
+        page = page.child(
             text(if s.unsaved {
                 "正文未保存"
             } else {
                 "窗口设置未保存"
             })
-            .color(copper),
+            .color(copper)
+            .pl(16.),
         );
     }
     let style = TextStyle {
@@ -184,20 +190,56 @@ fn view(s: &Note, cx: &mut Cx<Note>) -> El {
             s.edit.insert("\n");
             s.save_text();
         });
-    col()
-        .w_full()
-        .h_full()
-        .fill(paper)
-        .child(bar.child(button))
-        .child(
-            col()
-                .key("scroll")
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .scroll(ScrollSpec::default())
-                .child(field),
-        )
+    page.child(
+        col()
+            .key("scroll")
+            .w_full()
+            .grow(1.)
+            .min_h(0.)
+            .scroll(ScrollSpec::default())
+            .child(field),
+    )
+}
+
+#[test]
+fn pin_clears_window_controls() {
+    use rune::{ChromeInsets, Env, Runtime};
+
+    let mut controls = ChromeInsets::default();
+    controls.trailing = 3. * Titlebar::CAPTION_BUTTON_WIDTH;
+    controls.height = 44.;
+    for width in [360., 225.] {
+        for window_error in [false, true] {
+            let size = (width, 155.);
+            let note = Note {
+                edit: TextEdit::new(String::new()),
+                window: Window {
+                    pinned: true,
+                    position: None,
+                    size,
+                },
+                handle: None,
+                active: true,
+                unsaved: false,
+                window_error,
+            };
+            let mut rt = Runtime::new(note, view, size, Env::default());
+            rt.set_chrome_insets(controls);
+            rt.frame(0.);
+            let pin = rt
+                .elements()
+                .into_iter()
+                .find(|el| el.key.as_deref() == Some("pin"))
+                .unwrap();
+            let [x, _, w, _] = pin.rect;
+            let right = width - controls.trailing;
+            assert!(
+                x >= 0. && w >= 28. && x + w <= right,
+                "pin {:?}, safe area 0..{right}",
+                pin.rect
+            );
+        }
+    }
 }
 
 fn main() {
