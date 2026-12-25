@@ -14,14 +14,15 @@ async function open() {
   console.log(await state.json())
   await $`xprop -id ${id} _NET_FRAME_EXTENTS _NET_WM_STATE`
   await $`xwininfo -id ${id}`
+  await $`xdotool getwindowgeometry ${id}`
   return { p, id }
 }
-await $`timeout 10 xdotool search --sync --name Openbox`.nothrow()
+await Bun.sleep(1200)
 const first = await open()
 first.p.kill()
 await first.p.exited
 const {p,id} = await open()
-await $`import -window ${id} start.png`
+await $`import -window root ${process.env.WM}-start.png`
 await $`xdotool mousemove --window ${id} 338 22`
 for (const expected of [false,true,false]) {
   const start = performance.now()
@@ -37,13 +38,15 @@ for (const expected of [false,true,false]) {
 }
 await $`xdotool type hello`
 await Bun.sleep(300)
-await $`import -window ${id} end.png`
+await $`import -window root ${process.env.WM}-end.png`
 await $`xdotool windowminimize --sync ${id}`
 const second = launch()
 await Bun.sleep(1200)
 console.log("second exit",second.exitCode)
-await $`xdotool search --onlyvisible --name Stickers`.nothrow()
+const visible = (await $`xdotool search --onlyvisible --name Stickers`.nothrow().text()).trim()
+console.log({visible,id})
 if(second.exitCode === null) second.kill()
 p.kill()
 assert.equal(second.exitCode,0)
+assert.equal(visible,id)
 assert.deepEqual((await state.json()).position,position)
