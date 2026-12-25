@@ -10,7 +10,24 @@ permissions:
   contents: read
 
 jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openbox xvfb xauth xdotool x11-utils imagemagick fonts-noto-cjk
+          curl -fsSL https://github.com/xvin-zr/stickers/releases/download/v0.1.2/Stickers-Linux-amd64.deb -o old.deb
+          sudo apt-get install -y ./old.deb
+          xvfb-run -a bash -c 'openbox & bun scripts/linux.ts'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: '*.png'
   build:
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
