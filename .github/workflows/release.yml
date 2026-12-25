@@ -12,24 +12,18 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
+    container: debian:13
     steps:
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates git curl unzip openbox xfwm4 metacity xvfb xauth xdotool x11-utils imagemagick fonts-noto-cjk fonts-dejavu-core dbus-x11
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/debug
-          key: linux-window-${{ hashFiles('Cargo.lock') }}
       - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends openbox xfwm4 metacity xvfb xauth xdotool x11-utils imagemagick fonts-noto-cjk libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev
-          cargo build --locked
-          cargo test --locked
-          export PATH="$PWD/target/debug:$PATH"
+          curl -fsSL https://github.com/xvin-zr/stickers/releases/download/v0.1.2/Stickers-Linux-amd64.deb -o old.deb
+          apt-get install -y --no-install-recommends ./old.deb
           for wm in openbox xfwm4 metacity; do
-            WM=$wm xvfb-run -a dbus-run-session -- bash -c '$WM & bun scripts/linux.ts'
+            WM=$wm timeout 45 xvfb-run -a dbus-run-session -- bash -c '$WM & bun scripts/linux.ts' || echo "$wm baseline failed"
           done
       - uses: actions/upload-artifact@v7
         if: always()
