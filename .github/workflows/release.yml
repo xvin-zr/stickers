@@ -54,17 +54,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool mesa-vulkan-drivers
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool x11-utils openbox mesa-vulkan-drivers
           bun scripts/deb.ts "$ASSET"
           sudo apt-get install -y "./$ASSET"
           desktop-file-validate /usr/share/applications/stickers.desktop
-          export XDG_DATA_HOME="$RUNNER_TEMP/data"
-          xvfb-run -a bash -ec '
-            stickers &
-            pid=$!
-            trap "kill $pid" EXIT
-            timeout 30 xdotool search --sync --onlyvisible --pid "$pid"
-          '
+          timeout 60 xvfb-run -a bash -ec 'openbox & bun scripts/linux.ts'
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}

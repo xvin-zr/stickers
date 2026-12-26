@@ -244,6 +244,22 @@ fn pin_clears_window_controls() {
 
 fn main() {
     fs::create_dir_all(directory()).expect("无法创建便签目录");
+    #[cfg(target_os = "linux")]
+    let _instance = {
+        use std::os::unix::fs::MetadataExt;
+
+        let dir = fs::File::open(directory()).expect("无法打开便签目录");
+        let meta = dir.metadata().expect("无法读取便签目录信息");
+        let id = format!("io.github.stickers.d{:x}i{:x}", meta.dev(), meta.ino());
+        if !rune::single_instance(&id) {
+            return;
+        }
+        match dir.try_lock() {
+            Ok(()) => dir,
+            Err(fs::TryLockError::WouldBlock) => return,
+            Err(fs::TryLockError::Error(e)) => panic!("无法锁定便签目录: {e}"),
+        }
+    };
     let window = settings();
     let spec = AppSpec {
         min_size: Some((225., 155.)),
@@ -266,6 +282,15 @@ fn main() {
             s.save_window();
             failed != s.window_error
         });
+    #[cfg(target_os = "linux")]
+    {
+        app = app.on_reopen(|s, visible, _| {
+            if visible && let Some(handle) = &s.handle {
+                handle.focus();
+            }
+            false
+        });
+    }
     #[cfg(target_os = "macos")]
     {
         app = app.macos_window(
