@@ -38,7 +38,7 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           test "$GITHUB_REF_NAME" = "v$version"
       - uses: oven-sh/setup-bun@v2
-        if: runner.os != 'Windows'
+        if: runner.os == 'macOS'
       - name: Package macOS
         if: runner.os == 'macOS'
         run: |
@@ -53,12 +53,8 @@ jobs:
       - name: Build and test Debian package
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev desktop-file-utils xvfb xdotool x11-utils openbox mesa-vulkan-drivers
-          bun scripts/deb.ts "$ASSET"
-          sudo apt-get install -y "./$ASSET"
-          desktop-file-validate /usr/share/applications/stickers.desktop
-          timeout 60 xvfb-run -a bash -ec 'openbox & bun scripts/linux.ts'
+          docker run --rm -v "$PWD:/src" -w /src debian:buster \
+            bash scripts/buster-deb.sh "$ASSET"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
