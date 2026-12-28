@@ -18,4 +18,9 @@ Depends: ${deps.trim().replace(/^shlibs:Depends=/, "")}, libvulkan1, libwayland-
 Description: Desktop sticky notes with Markdown highlighting
 `)
 const output = Bun.argv[2] ?? `target/stickers_${app.version}_${arch}.deb`
-await $`dpkg-deb --build --root-owner-group ${root} ${output}`
+const symbols = await $`objdump -T target/release/stickers`.text()
+const tooNew = [...symbols.matchAll(/GLIBC_(\d+)\.(\d+)/g)].some(
+  ([, major, minor]) => Number(major) > 2 || (Number(major) === 2 && Number(minor) > 28),
+)
+if (tooNew) throw new Error("stickers requires a glibc newer than 2.28")
+await $`dpkg-deb --build --root-owner-group -Zxz ${root} ${output}`
