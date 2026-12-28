@@ -23,7 +23,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
   binutils build-essential ca-certificates curl dpkg-dev git \
   desktop-file-utils libwayland-dev libxkbcommon-dev mesa-vulkan-drivers \
-  openbox pkg-config unzip x11-utils xdotool xvfb xz-utils
+  openbox pkg-config unzip x11-utils xauth xdotool xvfb xz-utils
 
 if [[ ! -x "${CARGO_HOME:-$HOME/.cargo}/bin/cargo" ]]; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
