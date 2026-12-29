@@ -9,8 +9,8 @@ use objc2_app_kit::{NSApplication, NSWindowCollectionBehavior as Behavior};
 #[cfg(target_os = "macos")]
 use rune::MacWindowOptions;
 use rune::{
-    App, AppSpec, Cx, El, LineCap, ScrollSpec, Shape, TextEdit, TextStyle, Titlebar, WindowHandle,
-    WindowOptions, canvas, col, el, oklch, row, text, text_input,
+    App, AppSpec, Appearance, Cx, El, LineCap, ScrollSpec, Shape, TextEdit, TextStyle, Titlebar,
+    WindowHandle, WindowOptions, canvas, col, el, last_appearance, oklch, row, text, text_input,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -67,6 +67,32 @@ fn settings() -> Window {
         position: None,
         size: (360., 390.),
     })
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedAppearance {
+    dark: Option<bool>,
+    reduced_motion: bool,
+}
+
+fn saved_appearance() -> Option<SavedAppearance> {
+    serde_json::from_str(&read("appearance.json")).ok()
+}
+
+/// Last run's reading, or light when the desktop never reported a theme.
+fn launch_appearance(saved: Option<SavedAppearance>) -> Appearance {
+    Appearance {
+        dark: Some(saved.as_ref().and_then(|s| s.dark).unwrap_or(false)),
+        reduced_motion: saved.is_some_and(|s| s.reduced_motion),
+    }
+}
+
+fn remember_appearance(now: Appearance) {
+    let saved = SavedAppearance {
+        dark: now.dark,
+        reduced_motion: now.reduced_motion,
+    };
+    let _ = save("appearance.json", &serde_json::to_vec(&saved).unwrap());
 }
 
 impl Note {
@@ -202,6 +228,68 @@ fn view(s: &Note, cx: &mut Cx<Note>) -> El {
 }
 
 #[test]
+fn unread_theme_defaults_to_light() {
+    assert_eq!(launch_appearance(None).dark, Some(false));
+    assert_eq!(
+        launch_appearance(Some(SavedAppearance {
+            dark: None,
+            reduced_motion: false,
+        }))
+        .dark,
+        Some(false)
+    );
+    assert_eq!(
+        launch_appearance(Some(SavedAppearance {
+            dark: Some(true),
+            reduced_motion: true,
+        })),
+        Appearance {
+            dark: Some(true),
+            reduced_motion: true,
+        }
+    );
+    assert_eq!(
+        launch_appearance(Some(SavedAppearance {
+            dark: Some(false),
+            reduced_motion: false,
+        }))
+        .dark,
+        Some(false)
+    );
+}
+
+#[test]
+fn note_follows_light_and_dark_system_theme() {
+    use rune::{Env, Runtime};
+
+    fn paper(dark: bool) -> rune::Color {
+        let size = (360., 390.);
+        let note = Note {
+            edit: TextEdit::new(String::new()),
+            window: Window {
+                pinned: true,
+                position: None,
+                size,
+            },
+            handle: None,
+            active: true,
+            unsaved: false,
+            window_error: false,
+        };
+        let mut rt = Runtime::new(note, view, size, Env::new(dark, 1.0));
+        rt.frame(0.);
+        rt.elements()
+            .into_iter()
+            .find(|el| el.fill.a > 0. && el.rect[2] >= size.0 && el.rect[3] >= size.1)
+            .unwrap()
+            .fill
+    }
+
+    assert_eq!(paper(false), oklch(0.988, 0.009, 75.));
+    assert_eq!(paper(true), oklch(0.215, 0.009, 75.));
+}
+
+#[test]
 fn pin_clears_window_controls() {
     use rune::{ChromeInsets, Env, Runtime};
 
@@ -260,6 +348,10 @@ fn main() {
             Err(fs::TryLockError::Error(e)) => panic!("无法锁定便签目录: {e}"),
         }
     };
+    last_appearance(
+        Some(launch_appearance(saved_appearance())),
+        remember_appearance,
+    );
     let window = settings();
     let spec = AppSpec {
         min_size: Some((225., 155.)),
